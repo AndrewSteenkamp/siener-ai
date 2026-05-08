@@ -1,0 +1,74 @@
+version: "3.8"
+
+services:
+  # PostgreSQL - Historical market data
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: siener
+      POSTGRES_PASSWORD: siener
+      POSTGRES_DB: siener
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U siener"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Redis - Cache & real-time data
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Siener API
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://siener:siener@postgres:5432/siener
+      - REDIS_URL=redis://redis:6379/0
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - data_cache:/app/data_cache
+    command: uvicorn siener.main:app --host 0.0.0.0 --port 8000 --reload
+
+  # Frontend (dev)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    command: npm run dev -- --host 0.0.0.0
+
+volumes:
+  postgres_data:
+  redis_data:
+  data_cache:
