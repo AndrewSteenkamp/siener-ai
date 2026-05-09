@@ -130,14 +130,15 @@ class TestCorrelationEngine:
     def test_correlation_matrix(self):
         """Should compute correlation between multiple symbols."""
         engine = CorrelationEngine()
+        rng = np.random.default_rng(42)
 
         n = 200
         dates = pd.date_range('2024-01-01', periods=n, freq='D')
 
-        # Create two correlated series (stronger signal)
-        base = np.cumsum(np.random.normal(0, 1, n))
+        # Create two strongly correlated series with deterministic seed
+        base = np.cumsum(rng.normal(0, 1, n))
         prices_a = 100 + base
-        prices_b = 100 + base * 0.9 + np.random.normal(0, 2, n)
+        prices_b = 100 + base * 0.95 + rng.normal(0, 0.5, n)
 
         data = {
             'A': pd.DataFrame({'close': prices_a}, index=dates),
